@@ -3,9 +3,9 @@
 import React, { ComponentPropsWithoutRef, useState } from "react";
 import FormGroup from "../form/FormGroup";
 import Link from "next/link";
-import { delay, isValidEmail, isValidPassword, isValidStr } from "@/lib/utils";
+import { isValidEmail, isValidPassword, isValidStr } from "@/lib/utils";
 import { authClient } from "@/lib/authClient";
-import { redirect } from "next/navigation";
+import { redirect, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 
 type UserFormProps = {
@@ -20,14 +20,48 @@ type TFormError = {
   password: string | undefined;
 };
 
+const DEMO_ACCOUNT = {
+  email: "examiner@studiospace.com",
+  password: "Examiner123",
+};
+
 function UserForm(props: UserFormProps) {
   const { type, className, ...rest } = props;
+  const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [formError, setFormError] = useState<TFormError>();
 
+  async function signIn(email: string, password: string) {
+    setIsLoading(true);
+    const { error } = await authClient.signIn.email({ email, password });
+    setIsLoading(false);
+
+    if (error) {
+      toast.error(error.message ?? "Something went wrong!");
+      return;
+    }
+
+    toast.success("Sign In Successful!");
+    router.push("/");
+    router.refresh();
+  }
+
+  async function handleDemoSignIn(e: React.MouseEvent<HTMLButtonElement>) {
+    const formEl = e.currentTarget.form;
+    if (formEl) {
+      // The inputs are uncontrolled, so fill them through the DOM
+      const { email, password } = formEl.elements as typeof formEl.elements & {
+        email: HTMLInputElement;
+        password: HTMLInputElement;
+      };
+      email.value = DEMO_ACCOUNT.email;
+      password.value = DEMO_ACCOUNT.password;
+    }
+    await signIn(DEMO_ACCOUNT.email, DEMO_ACCOUNT.password);
+  }
+
   async function handleUserForm(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    setIsLoading(true);
     const formEl = e.currentTarget;
     const formData = new FormData(formEl);
 
@@ -40,19 +74,11 @@ function UserForm(props: UserFormProps) {
     };
 
     if (type === "signin") {
-      const { data, error } = await authClient.signIn.email({
-        email: formDataObj.email,
-        password: formDataObj.password,
-      });
-      setIsLoading(false);
-      if (error) {
-        toast.error(error.message ?? "Something went wrong!");
-        return;
-      }
-      formEl.reset();
-      toast.success("Sign In Successful!");
-      redirect("/");
+      await signIn(formDataObj.email, formDataObj.password);
+      return;
     }
+
+    setIsLoading(true);
 
     if (type === "signup") {
       const errObj = {
@@ -83,7 +109,7 @@ function UserForm(props: UserFormProps) {
         return;
       }
 
-      const { data, error } = await authClient.signUp.email(formDataObj);
+      const { error } = await authClient.signUp.email(formDataObj);
       setIsLoading(false);
 
       if (error) {
@@ -174,12 +200,30 @@ function UserForm(props: UserFormProps) {
         </FormGroup>
       )}
 
-      <button className="btn bg-primary text-primary-content hover:bg-primary-hover w-full">
+      <button
+        type="submit"
+        className="btn bg-primary text-primary-content hover:bg-primary-hover w-full"
+        disabled={isLoading}
+      >
         {isLoading && (
           <span className="loading loading-spinner loading-xs"></span>
         )}
         {type === "signin" ? "Sign In" : "Sign Up"}
       </button>
+
+      {type === "signin" && (
+        <div>
+          <div className="divider text-xs text-gray-500">Or</div>
+          <button
+            type="button"
+            className="btn btn-outline w-full"
+            onClick={handleDemoSignIn}
+            disabled={isLoading}
+          >
+            Sign in with demo account
+          </button>
+        </div>
+      )}
     </form>
   );
 }
